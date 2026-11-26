@@ -1,18 +1,15 @@
-import { createScene, CARS, LANE_COLORS } from "./scene.js"
+import { createScene, CARS, LANE_COLORS, MAX_LANES } from "./scene.js"
 import { Typer } from "./typing.js"
 import { connect } from "./net.js"
 import { createAudio } from "./audio.js"
 import { randomText } from "./words.js"
 
-const RACE_WORDS = 25
+const WORD_CHOICES = [25, 50, 100, 150, 200]
 const COUNTDOWN_MS = 3500
 const STALL_MS = 600
-const RACE_LIMIT_MS = 90000
-const BOTS = [
-  { name: "Rookie bot", wpm: 34 },
-  { name: "Pro bot", wpm: 52 },
-  { name: "Ace bot", wpm: 72 },
-]
+const BOT_NAMES = ["Rookie bot", "Turbo bot", "Pro bot", "Drift bot", "Nitro bot", "Ace bot", "Rocket bot", "Blaze bot", "Viper bot"]
+// Same limit as the server: 30s plus about 25 WPM worth of time.
+const raceLimitMs = (words) => 30000 + words * 2400
 
 const $ = (id) => document.getElementById(id)
 const app = $("app")
@@ -34,7 +31,13 @@ const store = {
   },
 }
 
-const prefs = { name: store.get("name", ""), car: store.get("car", 0), muted: store.get("muted", false) }
+const prefs = {
+  name: store.get("name", ""),
+  car: store.get("car", 0),
+  muted: store.get("muted", false),
+  racers: Math.min(MAX_LANES, Math.max(1, store.get("racers", 4))),
+  words: WORD_CHOICES.includes(store.get("words", 50)) ? store.get("words", 50) : 50,
+}
 const audio = createAudio(prefs.muted)
 let scene = null
 let net = null
@@ -90,11 +93,58 @@ function showcaseCars() {
   return [others[0], prefs.car, others[1], others[2]]
 }
 
-function playerName() {
+// Returns the trimmed name, or null after showing an error when it is empty.
+function requireName() {
   const n = $("name").value.trim().slice(0, 16)
   prefs.name = n
   store.set("name", n)
-  return n || "Racer"
+  if (!n) {
+    $("lobby-error").textContent = "Enter your name to race."
+    $("name").focus()
+    return null
+  }
+  $("lobby-error").textContent = ""
+  return n
+}
+
+function renderSettings(selectEl, segEl, { size, words, min = 1, disabled = false, onChange }) {
+  selectEl.replaceChildren(
+    ...Array.from({ length: MAX_LANES - min + 1 }, (_, k) => {
+      const o = document.createElement("option")
+      o.value = String(k + min)
+      o.textContent = String(k + min)
+      return o
+    }),
+  )
+  selectEl.value = String(Math.max(min, size))
+  selectEl.disabled = disabled
+  selectEl.onchange = () => onChange({ size: Number(selectEl.value), words })
+  segEl.replaceChildren(
+    ...WORD_CHOICES.map((w) => {
+      const b = document.createElement("button")
+      b.type = "button"
+      b.textContent = String(w)
+      b.setAttribute("role", "radio")
+      b.setAttribute("aria-checked", String(w === words))
+      b.disabled = disabled
+      b.onclick = () => onChange({ size: Number(selectEl.value), words: w })
+      return b
+    }),
+  )
+}
+
+function renderLobbySettings() {
+  renderSettings($("racers"), $("words-pick"), {
+    size: prefs.racers,
+    words: prefs.words,
+    onChange: ({ size, words }) => {
+      prefs.racers = size
+      prefs.words = words
+      store.set("racers", size)
+      store.set("words", words)
+      renderLobbySettings()
+    },
+  })
 }
 
 function escapeHtml(s) {
@@ -136,9 +186,10 @@ function sendProgress(force) {
 }
 
 // ---------- Race flow (shared by solo and multiplayer) ----------
-function beginRace({ mode, text, startLocal, racers, youId }) {
+function beginRace({ mode, text, startLocal, racers, youId, words }) {
   race = {
     mode,
+    words,
     text,
     startLocal,
     youId,
@@ -238,7 +289,7 @@ function onFrame(dt) {
       if (r.bot) stepBot(r, dt, elapsed)
       if (r.ghost) stepGhost(r, elapsed)
     }
-    if (elapsed > RACE_LIMIT_MS && !race.ended) endSolo()
+    if (elapsed > raceLimitMs(race.words) && !race.ended) endSolo()
   }
 
   audio.engineSpeed(race.started && !race.youDone ? Math.min(45, youWpm(elapsed) * 0.45) : race.youDone ? 0 : 2)
@@ -289,12 +340,19 @@ function stepGhost(r, elapsed) {
 }
 
 function renderStandings(elapsed) {
-  const list = [...race.racers.values()].sort((a, b) => (b.finished && a.finished ? a.timeMs - b.timeMs : b.progress - a.progress))
+  let list = [...race.racers.values()].sort((a, b) => (b.finished && a.finished ? a.timeMs - b.timeMs : b.progress - a.progress))
+  const places = new Map(list.map((r, i) => [r.id, i + 1]))
+  const maxRows = innerWidth < 640 ? 4 : 10
+  if (list.length > maxRows) {
+    const top = list.slice(0, maxRows - 1)
+    const you = list.find((r) => r.id === race.youId)
+    list = top.includes(you) ? list.slice(0, maxRows) : [...top, you]
+  }
   $("standings").innerHTML = list
     .map((r, i) => {
       const ms = r.finished ? r.timeMs : elapsed
       const wpm = ms > 500 ? Math.round((r.progress * race.text.length) / 5 / (ms / 60000)) : 0
-      return `<div class="st${r.id === race.youId ? " you" : ""}"><b>${i + 1}</b><span class="name">${escapeHtml(r.name)}</span><span class="w">${wpm}</span><span class="bar"><i style="width:${(r.progress * 100).toFixed(1)}%;background:${LANE_COLORS[r.lane]}"></i></span></div>`
+      return `<div class="st${r.id === race.youId ? " you" : ""}"><b>${places.get(r.id)}</b><span class="name">${escapeHtml(r.name)}</span><span class="w">${wpm}</span><span class="bar"><i style="width:${(r.progress * 100).toFixed(1)}%;background:${LANE_COLORS[r.lane]}"></i></span></div>`
     })
     .join("")
 }
@@ -328,17 +386,24 @@ function showResults(rows, title, note) {
 
 // ---------- Solo ----------
 function startSolo() {
-  const name = playerName()
-  const ghost = store.get("ghost", null)
-  const racers = [{ id: "you", lane: 1, car: prefs.car, name, you: true }]
-  const otherLanes = [0, 2, 3]
-  const bots = BOTS.map((b, i) => ({ ...b, id: "bot" + i, car: (prefs.car + i + 1) % 4, bot: true, seed: i * 2.1, crashRate: 0.12 + i * 0.03 }))
-  if (ghost?.samples?.length) bots[0] = { id: "ghost", name: `Your best (${Math.round(ghost.wpm)} wpm)`, car: prefs.car, ghost: true, samples: ghost.samples, ghostTime: ghost.timeMs }
+  const name = requireName()
+  if (!name) return
+  const n = prefs.racers
+  const youLane = Math.floor((n - 1) / 2)
+  const racers = [{ id: "you", lane: youLane, car: prefs.car, name, you: true }]
+  const otherLanes = Array.from({ length: n }, (_, i) => i).filter((l) => l !== youLane)
+  // Bots spread from about 28 to 85 WPM, slowest first
+  const bots = otherLanes.map((_, i) => {
+    const wpm = otherLanes.length === 1 ? 50 : 28 + (57 * i) / (otherLanes.length - 1)
+    return { id: "bot" + i, name: BOT_NAMES[i], wpm, car: (prefs.car + i + 1) % CARS.length, bot: true, seed: i * 2.1, crashRate: 0.1 + Math.random() * 0.08 }
+  })
+  const ghost = store.get(`ghost.${prefs.words}`, null)
+  if (bots.length && ghost?.samples?.length) bots[0] = { id: "ghost", name: `Your best (${Math.round(ghost.wpm)} wpm)`, car: prefs.car, ghost: true, samples: ghost.samples, ghostTime: ghost.timeMs }
   bots.forEach((b, i) => racers.push({ ...b, lane: otherLanes[i], you: false }))
   room = null
   $("again").disabled = false
   $("again").textContent = "Race again"
-  beginRace({ mode: "solo", text: randomText(RACE_WORDS), startLocal: Date.now() + COUNTDOWN_MS, racers, youId: "you" })
+  beginRace({ mode: "solo", text: randomText(prefs.words), startLocal: Date.now() + COUNTDOWN_MS, racers, youId: "you", words: prefs.words })
 }
 
 function endSolo() {
@@ -364,9 +429,10 @@ function endSolo() {
   rows.forEach((r, i) => (r.place = i + 1))
   const mine = rows.find((r) => r.you)
   let note = ""
-  const ghost = store.get("ghost", null)
+  const ghostKey = `ghost.${race.words}`
+  const ghost = store.get(ghostKey, null)
   if (mine.finished && (!ghost || mine.timeMs < ghost.timeMs)) {
-    store.set("ghost", { timeMs: mine.timeMs, wpm: mine.wpm, samples: race.ghostSamples.concat(1000) })
+    store.set(ghostKey, { timeMs: mine.timeMs, wpm: mine.wpm, samples: race.ghostSamples.concat(1000) })
     note = "New personal best. Your ghost car will race you next time."
   }
   showResults(rows, mine.place === 1 ? "You won!" : `You finished #${mine.place}`, note)
@@ -434,6 +500,14 @@ function onRoom(m) {
         `<li><span class="dot" style="background:${LANE_COLORS[p.lane]}"></span>${escapeHtml(p.name)}<span class="tag">${CARS[p.car]?.name || ""}${p.id === m.host ? " · host" : ""}${p.id === m.you ? " · you" : ""}</span></li>`,
     )
     .join("")
+  renderSettings($("room-racers"), $("room-words"), {
+    size: m.size,
+    words: m.words,
+    min: Math.max(2, m.players.length),
+    disabled: !isHost,
+    onChange: ({ size, words }) => net?.send({ t: "settings", size, words }),
+  })
+  $("room-count").textContent = `${m.players.length} of ${m.size} racers joined · ${m.words} words`
   $("start").hidden = !isHost
   $("wait-hint").textContent = isHost ? (m.players.length < 2 ? "Share the code with friends, or start alone." : "Everyone in? Start the race.") : "Waiting for the host to start…"
   $("again").disabled = !isHost
@@ -442,7 +516,7 @@ function onRoom(m) {
 
 function onCountdown(m) {
   const racers = room.players.map((p) => ({ id: p.id, lane: p.lane, car: p.car, name: p.name, you: p.id === room.you }))
-  beginRace({ mode: "multi", text: m.text, startLocal: net.serverToLocal(m.startAt), racers, youId: room.you })
+  beginRace({ mode: "multi", text: m.text, startLocal: net.serverToLocal(m.startAt), racers, youId: room.you, words: room.words })
 }
 
 function leaveToLobby() {
@@ -469,6 +543,7 @@ setInterval(() => sendProgress(false), 100)
 $("name").value = prefs.name
 renderCars($("cars"), prefs.car, pickCar)
 renderCars($("room-cars"), prefs.car, pickCar)
+renderLobbySettings()
 renderStats()
 $("mute").classList.toggle("muted", prefs.muted)
 $("mute").onclick = () => {
@@ -484,8 +559,9 @@ $("solo").onclick = () => {
 }
 $("create").onclick = () => {
   audio.unlock()
-  $("lobby-error").textContent = ""
-  ensureNet().send({ t: "create", name: playerName(), car: prefs.car })
+  const name = requireName()
+  if (!name) return
+  ensureNet().send({ t: "create", name, car: prefs.car, size: Math.max(2, prefs.racers), words: prefs.words })
 }
 $("join-form").onsubmit = (e) => {
   e.preventDefault()
@@ -495,8 +571,9 @@ $("join-form").onsubmit = (e) => {
     $("lobby-error").textContent = "Room codes have 5 characters."
     return
   }
-  $("lobby-error").textContent = ""
-  ensureNet().send({ t: "join", code, name: playerName(), car: prefs.car })
+  const name = requireName()
+  if (!name) return
+  ensureNet().send({ t: "join", code, name, car: prefs.car })
 }
 $("code").addEventListener("input", (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")))
 $("start").onclick = () => net?.send({ t: "start" })
@@ -538,6 +615,10 @@ document.addEventListener("keydown", (e) => {
   const code = new URLSearchParams(location.search).get("room")
   if (code) {
     $("code").value = code.toUpperCase().slice(0, 5)
-    $("join-form").requestSubmit()
+    if (prefs.name) $("join-form").requestSubmit()
+    else {
+      $("lobby-error").textContent = "Enter your name, then press Join."
+      $("name").focus()
+    }
   }
 })()

@@ -39,7 +39,12 @@ Every push to `main` deploys to the Oracle VM through `.github/workflows/deploy-
 (rsync over SSH, then a smoke test). Files listed in `.deployignore` are not uploaded.
 It can also be run by hand from the Actions tab.
 
+The `server` job tests and builds `games-server` and pipes the binary over SSH to
+`/usr/local/bin/games-deploy` on the VM, which installs it and restarts the `games-server`
+systemd service only when the binary changed. nginx proxies `/games/ws` to it on `127.0.0.1:8090`.
+
 Secrets used: `ORACLE_VM_HOST`, `ORACLE_VM_SSH_KEY` (deploy key that can only rsync into
-`/var/www/portfolio`), `ORACLE_VM_KNOWN_HOSTS`.
+`/var/www/portfolio`), `ORACLE_VM_GAMES_KEY` (deploy key that can only run `games-deploy`),
+`ORACLE_VM_KNOWN_HOSTS`.
 
 On Vercel it deploys as a static site with no build.

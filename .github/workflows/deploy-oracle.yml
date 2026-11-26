@@ -46,7 +46,44 @@ jobs:
           curl -fsS --retry 5 --retry-delay 3 "http://${VM_HOST}/" | grep -q "Chetan Bhosale"
           curl -fsS -o /dev/null "http://${VM_HOST}/styles.css"
           curl -fsS -o /dev/null "http://${VM_HOST}/resume"
+          curl -fsS "http://${VM_HOST}/games/car-race-type/" | grep -q "Type Race"
 
       - name: Clean up key
         if: always()
         run: rm -f ~/.ssh/deploy_key
+
+  # Builds the Go race server and ships it with a key that can only install that binary.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: games-server/go.mod
+          cache-dependency-path: games-server/go.sum
+
+      - name: Test
+        working-directory: games-server
+        run: go test -race ./...
+
+      - name: Build
+        working-directory: games-server
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o games-server .
+
+      - name: Deploy
+        env:
+          SSH_KEY: ${{ secrets.ORACLE_VM_GAMES_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ORACLE_VM_KNOWN_HOSTS }}
+          VM_HOST: ${{ secrets.ORACLE_VM_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/games_key
+          chmod 600 ~/.ssh/games_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/games_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "ubuntu@${VM_HOST}" < games-server/games-server
+
+      - name: Clean up key
+        if: always()
+        run: rm -f ~/.ssh/games_key

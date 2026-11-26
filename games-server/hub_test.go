@@ -70,7 +70,7 @@ func TestRaceFlow(t *testing.T) {
 	url := newTestServer(t)
 	a, b := dial(t, url), dial(t, url)
 
-	a.send(map[string]any{"t": "create", "name": "  Alice\x00  ", "car": 9})
+	a.send(map[string]any{"t": "create", "name": "  Alice\x00  ", "car": 9, "size": 3, "words": 25})
 	room := a.waitFor("room")
 	code := room["code"].(string)
 	if len(code) != codeLength {
@@ -95,8 +95,8 @@ func TestRaceFlow(t *testing.T) {
 	if cdB := b.waitFor("countdown"); cdB["text"] != text {
 		t.Fatal("players got different texts")
 	}
-	if n := len(strings.Fields(text)); n != raceWords {
-		t.Fatalf("want %d words, got %d", raceWords, n)
+	if n := len(strings.Fields(text)); n != 25 {
+		t.Fatalf("want 25 words, got %d", n)
 	}
 
 	// A full-length finish right at the start is faster than humanly possible and is ignored.
@@ -132,9 +132,13 @@ func TestJoinErrors(t *testing.T) {
 	}
 
 	host := dial(t, url)
-	host.send(map[string]any{"t": "create", "name": "h"})
-	code := host.waitFor("room")["code"].(string)
-	for i := 0; i < maxPlayers-1; i++ {
+	host.send(map[string]any{"t": "create", "name": "h", "size": 3})
+	room := host.waitFor("room")
+	code := room["code"].(string)
+	if room["size"].(float64) != 3 || room["words"].(float64) != defaultWords {
+		t.Fatalf("settings not applied: %v", room)
+	}
+	for i := 0; i < 2; i++ {
 		p := dial(t, url)
 		p.send(map[string]any{"t": "join", "code": code, "name": "p"})
 		p.waitFor("room")
@@ -143,6 +147,29 @@ func TestJoinErrors(t *testing.T) {
 	extra.send(map[string]any{"t": "join", "code": code, "name": "late"})
 	if m := extra.waitFor("error"); !strings.Contains(m["msg"].(string), "full") {
 		t.Fatalf("got %v", m)
+	}
+
+	nameless := dial(t, url)
+	nameless.send(map[string]any{"t": "join", "code": code, "name": "   "})
+	if m := nameless.waitFor("error"); !strings.Contains(m["msg"].(string), "name") {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestSettingsClamp(t *testing.T) {
+	cases := []struct{ in, min, want int }{{0, 2, defaultSize}, {1, 2, 2}, {50, 2, maxPlayers}, {3, 5, 5}, {10, 2, 10}}
+	for _, c := range cases {
+		if got := clampSize(c.in, c.min); got != c.want {
+			t.Errorf("clampSize(%d, %d) = %d, want %d", c.in, c.min, got, c.want)
+		}
+	}
+	for in, want := range map[int]int{25: 25, 200: 200, 0: defaultWords, 75: defaultWords, 1000: defaultWords} {
+		if got := clampWords(in); got != want {
+			t.Errorf("clampWords(%d) = %d, want %d", in, got, want)
+		}
+	}
+	if raceLimit(200) <= raceLimit(25) || raceLimit(25) < 60*time.Second {
+		t.Error("race limit should grow with words and allow at least a minute")
 	}
 }
 

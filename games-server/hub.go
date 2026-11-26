@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"sort"
 	"strings"
@@ -17,10 +18,10 @@ import (
 const (
 	maxMessageBytes = 1024
 	maxRooms        = 200
-	maxPlayers      = 4
-	raceWords       = 25
+	maxPlayers      = 10
+	defaultSize     = 4
+	defaultWords    = 50
 	countdownLead   = 3500 * time.Millisecond
-	raceTimeout     = 90 * time.Second
 	tickEvery       = 100 * time.Millisecond
 	maxCharsPerSec  = 25 // 300 WPM, faster is treated as cheating
 	charSlack       = 8
@@ -30,6 +31,14 @@ const (
 	codeLength      = 5
 	carCount        = 4
 )
+
+// wordChoices are the race lengths players can pick.
+var wordChoices = map[int]bool{25: true, 50: true, 100: true, 150: true, 200: true}
+
+// raceLimit gives slow typists room to finish: 30s plus about 25 WPM worth of time.
+func raceLimit(words int) time.Duration {
+	return 30*time.Second + time.Duration(words)*2400*time.Millisecond
+}
 
 type client struct {
 	id   string
@@ -59,6 +68,8 @@ type room struct {
 	hostID     string
 	players    []*player
 	state      string // lobby, countdown, racing, results
+	size       int
+	words      int
 	text       string
 	startAt    time.Time
 	round      int
@@ -81,6 +92,8 @@ type resultRow struct {
 
 type inMsg struct {
 	T       string `json:"t"`
+	Size    int    `json:"size"`
+	Words   int    `json:"words"`
 	Name    string `json:"name"`
 	Car     int    `json:"car"`
 	Code    string `json:"code"`
@@ -197,17 +210,26 @@ func (h *hub) handle(c *client, m inMsg) {
 	case "create":
 		h.leave(c)
 		c.name, c.car = cleanName(m.Name), clampCar(m.Car)
+		if strings.TrimSpace(m.Name) == "" {
+			c.errorMsg("Enter your name first.")
+			return
+		}
 		r := h.createRoom(c.id)
 		if r == nil {
 			c.errorMsg("Too many rooms right now. Try again in a minute.")
 			return
 		}
 		r.mu.Lock()
+		r.size, r.words = clampSize(m.Size, 2), clampWords(m.Words)
 		r.addLocked(c)
 		r.mu.Unlock()
 	case "join":
 		h.leave(c)
 		c.name, c.car = cleanName(m.Name), clampCar(m.Car)
+		if strings.TrimSpace(m.Name) == "" {
+			c.errorMsg("Enter your name first.")
+			return
+		}
 		h.mu.Lock()
 		r := h.rooms[strings.ToUpper(strings.TrimSpace(m.Code))]
 		h.mu.Unlock()
@@ -218,8 +240,8 @@ func (h *hub) handle(c *client, m inMsg) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		switch {
-		case len(r.players) >= maxPlayers:
-			c.errorMsg("Room is full (4 racers max).")
+		case len(r.players) >= r.size:
+			c.errorMsg(fmt.Sprintf("Room is full (%d racers max).", r.size))
 		case r.state == "countdown" || r.state == "racing":
 			c.errorMsg("A race is running in this room. Try again when it ends.")
 		default:
@@ -241,6 +263,12 @@ func (h *hub) handle(c *client, m inMsg) {
 		case "car":
 			if r.state == "lobby" || r.state == "results" {
 				c.car = clampCar(m.Car)
+				r.broadcastRoomLocked()
+			}
+		case "settings":
+			if c.id == r.hostID && (r.state == "lobby" || r.state == "results") {
+				r.size = clampSize(m.Size, len(r.players))
+				r.words = clampWords(m.Words)
 				r.broadcastRoomLocked()
 			}
 		case "start":
@@ -274,7 +302,7 @@ func (h *hub) createRoom(hostID string) *room {
 	for h.rooms[code] != nil {
 		code = randomString(codeAlphabet, codeLength)
 	}
-	r := &room{code: code, hostID: hostID, state: "lobby", lastActive: time.Now()}
+	r := &room{code: code, hostID: hostID, state: "lobby", size: defaultSize, words: defaultWords, lastActive: time.Now()}
 	h.rooms[code] = r
 	return r
 }
@@ -362,14 +390,14 @@ func (r *room) broadcastRoomLocked() {
 		list = append(list, pv{p.c.id, p.c.name, p.c.car, p.lane})
 	}
 	for _, p := range r.players {
-		p.c.push(map[string]any{"t": "room", "code": r.code, "you": p.c.id, "host": r.hostID, "state": r.state, "players": list})
+		p.c.push(map[string]any{"t": "room", "code": r.code, "you": p.c.id, "host": r.hostID, "state": r.state, "size": r.size, "words": r.words, "players": list})
 	}
 }
 
 func (r *room) startLocked() {
 	r.round++
 	r.state = "countdown"
-	r.text = randomText(raceWords)
+	r.text = randomText(r.words)
 	r.startAt = time.Now().Add(countdownLead)
 	r.results = nil
 	for _, p := range r.players {
@@ -405,7 +433,7 @@ func (r *room) run(round int, startAt time.Time) {
 			r.mu.Unlock()
 			return
 		}
-		if time.Since(r.startAt) > raceTimeout {
+		if time.Since(r.startAt) > raceLimit(r.words) {
 			r.endLocked()
 			r.mu.Unlock()
 			return
@@ -499,6 +527,30 @@ func cleanName(s string) string {
 		return "Racer"
 	}
 	return b.String()
+}
+
+// clampSize keeps the room size between min (at least 2) and maxPlayers, defaulting when unset.
+func clampSize(n, min int) int {
+	if min < 2 {
+		min = 2
+	}
+	if n == 0 {
+		n = defaultSize
+	}
+	if n < min {
+		n = min
+	}
+	if n > maxPlayers {
+		n = maxPlayers
+	}
+	return n
+}
+
+func clampWords(n int) int {
+	if wordChoices[n] {
+		return n
+	}
+	return defaultWords
 }
 
 func clampCar(n int) int {

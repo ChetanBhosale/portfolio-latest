@@ -20,7 +20,7 @@ Key facts:
 
 ## Projects
 
-- [Type Race](https://chetanbhosale.com/games/car-race-type/): 3D multiplayer typing drag race in the browser, 1 to 4 players with room codes
+- [Type Race](https://chetanbhosale.com/games/car-race-type/): 3D multiplayer typing drag race in the browser, 1 to 10 players with room codes, 25 to 200 word races
 - [Nakama](https://trynakama.com): clone production stacks into safe sandboxes with masked data, for AI agents and testing
 - [keybro](https://github.com/ChetanBhosale/keybro): macOS menu bar app that puts Claude Code in any text field
 - [geo.repair](https://geo.repair): AI crawler audit that applies fixes and opens the PR

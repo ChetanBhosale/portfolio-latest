@@ -7,19 +7,17 @@ export const CARS = [
   { file: "sedan-sports", name: "Sport" },
   { file: "hatchback-sports", name: "Hatch" },
 ]
-export const LANE_COLORS = ["#f5b301", "#38bdf8", "#f472b6", "#a3e635"]
+export const LANE_COLORS = ["#f5b301", "#38bdf8", "#f472b6", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#f87171", "#facc15", "#60a5fa"]
+export const MAX_LANES = 10
 
 const ASSETS = new URL("../assets/", import.meta.url).href
-const LANE_W = 3.4
-const ROAD_W = LANE_W * 4 + 2
+const LANE_W = 3
 const TRACK_LEN = 240
-const CAR_SCALE = 1.7
+const CAR_SCALE = 1.45
 const PROP = 9 // racing kit tiles are 1 unit wide, scale them up to our road
 const CRASH_TIME = 0.75
 const GRANDSTAND_ROT = -Math.PI / 2
 const DEBRIS = ["debris-tire", "debris-bumper", "debris-door", "debris-spoiler-a", "debris-plate-a"]
-
-const laneX = (lane) => (lane - 1.5) * LANE_W
 
 export async function createScene(canvas, onLoadProgress = () => {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
@@ -72,30 +70,6 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
   ground.receiveShadow = true
   scene.add(ground)
 
-  const roadLen = TRACK_LEN + 220
-  const roadTex = new THREE.CanvasTexture(drawRoad())
-  roadTex.colorSpace = THREE.SRGBColorSpace
-  roadTex.wrapT = THREE.RepeatWrapping
-  roadTex.repeat.set(1, roadLen / 24)
-  roadTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, roadLen), new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92 }))
-  road.rotation.x = -Math.PI / 2
-  road.position.set(0, 0, roadLen / 2 - 60)
-  road.receiveShadow = true
-  scene.add(road)
-
-  const startLine = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W * 4, 0.6), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 }))
-  startLine.rotation.x = -Math.PI / 2
-  startLine.position.set(0, 0.012, 2.2)
-  scene.add(startLine)
-
-  const checkTex = new THREE.CanvasTexture(drawCheckers())
-  checkTex.colorSpace = THREE.SRGBColorSpace
-  checkTex.magFilter = THREE.NearestFilter
-  const finishLine = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W * 4, 2.4), new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.8 }))
-  finishLine.rotation.x = -Math.PI / 2
-  finishLine.position.set(0, 0.012, TRACK_LEN)
-  scene.add(finishLine)
 
   // Models
   const loader = new GLTFLoader()
@@ -120,84 +94,130 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
     })
   }
 
-  const prop = (name, x, z, rotY = 0, s = PROP, sy = s) => {
-    const m = models[name].clone()
-    m.scale.set(s, sy, s)
-    m.position.set(x, 0, z)
-    m.rotation.y = rotY
-    scene.add(m)
-    return m
-  }
 
-  // Barriers along both sides (the wall model is 1 unit long on X)
-  const wallX = ROAD_W / 2 + 0.2
-  const box = new THREE.Box3()
-  // Places a prop beside the road: its inner edge sits gap units past the wall, centred on z.
-  const place = (name, side, z, { s = PROP, rot = 0, gap = 1 } = {}) => {
-    const m = models[name].clone()
-    m.scale.setScalar(s)
-    m.rotation.y = rot
-    m.updateMatrixWorld(true)
-    box.setFromObject(m)
-    m.position.x = side * (wallX + gap) - (side > 0 ? box.min.x : box.max.x)
-    m.position.z = z - (box.min.z + box.max.z) / 2
-    scene.add(m)
-    return m
-  }
-  for (let z = -60; z < TRACK_LEN + 150; z += PROP) {
-    prop("barrierWall", -wallX, z + PROP, Math.PI / 2)
-    prop("barrierWall", wallX, z, -Math.PI / 2)
-  }
-
-  // Right side: grandstands facing the track
-  for (let z = -30; z < TRACK_LEN + 80; z += 14) place(z % 28 === 0 ? "grandStandCovered" : "grandStand", 1, z, { s: 7, rot: GRANDSTAND_ROT, gap: 2.5 })
-  // Left side: pit garages, banner towers, light posts
-  for (let z = -30; z < TRACK_LEN + 120; z += 10) place("pitsGarage", -1, z, { s: 5, rot: Math.PI / 2, gap: 3 })
-  for (let z = 10; z < TRACK_LEN + 60; z += 60) {
-    place(z % 120 === 10 ? "bannerTowerRed" : "bannerTowerGreen", -1, z + 30, { s: 5, gap: 0.6 })
-    place("lightPostModern", 1, z, { s: 6, gap: 0.6 })
-  }
-  const rand = mulberry32(7)
-  for (let i = 0; i < 140; i++) {
-    const side = rand() < 0.5 ? -1 : 1
-    const x = side * (ROAD_W / 2 + 22 + rand() * 90)
-    const z = -60 + rand() * (TRACK_LEN + 260)
-    prop(rand() < 0.6 ? "treeLarge" : "treeSmall", x, z, rand() * 6, 7 + rand() * 6)
-  }
-  for (let z = 40; z < TRACK_LEN; z += 70) place("billboard", -1, z, { s: 7, rot: Math.PI / 2, gap: 12 })
-
-  // Start gantry with our own light bar
-  const gantry = prop("overheadLights", -ROAD_W / 2 - 0.4, 7, 0, 1)
-  gantry.scale.set((ROAD_W + 0.8) / 1.26, 9, 4)
-  gantry.position.x = -ROAD_W / 2 - 0.4 + 0.13 * gantry.scale.x
-  const lightBar = new THREE.Group()
-  lightBar.position.set(0, 7.4, 6.5)
-  const lampGeo = new THREE.CircleGeometry(0.42, 24)
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.4, 0.3), new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.6 }))
-  lightBar.add(housing)
+  // Track: road, barriers and props, rebuilt when the number of lanes changes
+  let lanes = 0
+  let ROAD_W = 0
+  let wallX = 0
+  let litLamps = 0
+  const laneX = (lane) => (lane - (lanes - 1) / 2) * LANE_W
+  const track = new THREE.Group()
+  scene.add(track)
+  const checkTex = new THREE.CanvasTexture(drawCheckers())
+  checkTex.colorSpace = THREE.SRGBColorSpace
+  checkTex.magFilter = THREE.NearestFilter
   const lamps = []
-  for (let i = 0; i < 4; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x2a0b0b, toneMapped: false })
-    const lamp = new THREE.Mesh(lampGeo, mat)
-    lamp.position.set(-1.8 + i * 1.2, 0, -0.16)
-    lamp.rotation.y = Math.PI
-    lightBar.add(lamp)
-    lamps.push(mat)
-  }
-  scene.add(lightBar)
+  function buildTrack(n) {
+    n = Math.max(2, Math.min(MAX_LANES, n))
+    if (n === lanes) return
+    lanes = n
+    ROAD_W = LANE_W * lanes + 2
+    wallX = ROAD_W / 2 + 0.2
+    track.traverse((o) => {
+      if (o.material?.map?.userData?.road) o.material.map.dispose()
+    })
+    track.clear()
+    lamps.length = 0
+    const roadLen = TRACK_LEN + 220
+    const roadTex = new THREE.CanvasTexture(drawRoad(lanes))
+    roadTex.colorSpace = THREE.SRGBColorSpace
+    roadTex.userData.road = true
+    roadTex.wrapT = THREE.RepeatWrapping
+    roadTex.repeat.set(1, roadLen / 24)
+    roadTex.anisotropy = renderer.capabilities.getMaxAnisotropy()
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, roadLen), new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92 }))
+    road.rotation.x = -Math.PI / 2
+    road.position.set(0, 0, roadLen / 2 - 60)
+    road.receiveShadow = true
+    track.add(road)
 
-  // Finish arch: checkered flags and towers
-  for (const s of [-1, 1]) {
-    prop("bannerTowerRed", s * (wallX + 0.6) - (s > 0 ? 0 : 3.5), TRACK_LEN + 2, 0, 9)
-    prop("flagCheckers", s * (ROAD_W / 2 - 0.6), TRACK_LEN - 1, s > 0 ? Math.PI : 0, 5)
-  }
-  const finishBanner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 1.5, 1.6, 0.25), new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.7 }))
-  finishBanner.position.set(0, 9.5, TRACK_LEN)
-  scene.add(finishBanner)
-  for (const s of [-1, 1]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 10.3, 10), new THREE.MeshStandardMaterial({ color: 0xdddddd }))
-    pole.position.set(s * (ROAD_W / 2 + 0.75), 5.15, TRACK_LEN)
-    scene.add(pole)
+    const startLine = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W * lanes, 0.6), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 }))
+    startLine.rotation.x = -Math.PI / 2
+    startLine.position.set(0, 0.012, 2.2)
+    track.add(startLine)
+
+    const finishLine = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W * lanes, 2.4), new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.8 }))
+    finishLine.rotation.x = -Math.PI / 2
+    finishLine.position.set(0, 0.012, TRACK_LEN)
+    track.add(finishLine)
+    const prop = (name, x, z, rotY = 0, s = PROP, sy = s) => {
+      const m = models[name].clone()
+      m.scale.set(s, sy, s)
+      m.position.set(x, 0, z)
+      m.rotation.y = rotY
+      track.add(m)
+      return m
+    }
+
+    // Barriers along both sides (the wall model is 1 unit long on X)
+    const box = new THREE.Box3()
+    // Places a prop beside the road: its inner edge sits gap units past the wall, centred on z.
+    const place = (name, side, z, { s = PROP, rot = 0, gap = 1 } = {}) => {
+      const m = models[name].clone()
+      m.scale.setScalar(s)
+      m.rotation.y = rot
+      m.updateMatrixWorld(true)
+      box.setFromObject(m)
+      m.position.x = side * (wallX + gap) - (side > 0 ? box.min.x : box.max.x)
+      m.position.z = z - (box.min.z + box.max.z) / 2
+      track.add(m)
+      return m
+    }
+    for (let z = -60; z < TRACK_LEN + 150; z += PROP) {
+      prop("barrierWall", -wallX, z + PROP, Math.PI / 2)
+      prop("barrierWall", wallX, z, -Math.PI / 2)
+    }
+
+    // Right side: grandstands facing the track
+    for (let z = -30; z < TRACK_LEN + 80; z += 14) place(z % 28 === 0 ? "grandStandCovered" : "grandStand", 1, z, { s: 7, rot: GRANDSTAND_ROT, gap: 2.5 })
+    // Left side: pit garages, banner towers, light posts
+    for (let z = -30; z < TRACK_LEN + 120; z += 10) place("pitsGarage", -1, z, { s: 5, rot: Math.PI / 2, gap: 3 })
+    for (let z = 10; z < TRACK_LEN + 60; z += 60) {
+      place(z % 120 === 10 ? "bannerTowerRed" : "bannerTowerGreen", -1, z + 30, { s: 5, gap: 0.6 })
+      place("lightPostModern", 1, z, { s: 6, gap: 0.6 })
+    }
+    const rand = mulberry32(7)
+    for (let i = 0; i < 140; i++) {
+      const side = rand() < 0.5 ? -1 : 1
+      const x = side * (ROAD_W / 2 + 22 + rand() * 90)
+      const z = -60 + rand() * (TRACK_LEN + 260)
+      prop(rand() < 0.6 ? "treeLarge" : "treeSmall", x, z, rand() * 6, 7 + rand() * 6)
+    }
+    for (let z = 40; z < TRACK_LEN; z += 70) place("billboard", -1, z, { s: 7, rot: Math.PI / 2, gap: 12 })
+
+    // Start gantry with our own light bar
+    const gantry = prop("overheadLights", -ROAD_W / 2 - 0.4, 7, 0, 1)
+    gantry.scale.set((ROAD_W + 0.8) / 1.26, 9, 4)
+    gantry.position.x = -ROAD_W / 2 - 0.4 + 0.13 * gantry.scale.x
+    const lightBar = new THREE.Group()
+    lightBar.position.set(0, 7.4, 6.5)
+    const lampGeo = new THREE.CircleGeometry(0.42, 24)
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.4, 0.3), new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.6 }))
+    lightBar.add(housing)
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x2a0b0b, toneMapped: false })
+      const lamp = new THREE.Mesh(lampGeo, mat)
+      lamp.position.set(-1.8 + i * 1.2, 0, -0.16)
+      lamp.rotation.y = Math.PI
+      lightBar.add(lamp)
+      lamps.push(mat)
+    }
+    track.add(lightBar)
+
+    // Finish arch: checkered flags and towers
+    for (const s of [-1, 1]) {
+      prop("bannerTowerRed", s * (wallX + 0.6) - (s > 0 ? 0 : 3.5), TRACK_LEN + 2, 0, 9)
+      prop("flagCheckers", s * (ROAD_W / 2 - 0.6), TRACK_LEN - 1, s > 0 ? Math.PI : 0, 5)
+    }
+    const finishBanner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 1.5, 1.6, 0.25), new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.7 }))
+    finishBanner.position.set(0, 9.5, TRACK_LEN)
+    track.add(finishBanner)
+    for (const s of [-1, 1]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 10.3, 10), new THREE.MeshStandardMaterial({ color: 0xdddddd }))
+      pole.position.set(s * (ROAD_W / 2 + 0.75), 5.15, TRACK_LEN)
+      track.add(pole)
+    }
+    api.setLights(litLamps)
   }
 
   // Particles: sparks and smoke
@@ -270,6 +290,7 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
   const api = {
     setRacers(list, youId) {
       clearRacers()
+      buildTrack(Math.max(list.length, ...list.map((r) => r.lane + 1)))
       for (const r of list) racers.set(r.id, buildCar(r))
       focusId = youId && racers.has(youId) ? youId : list[0]?.id
     },
@@ -284,8 +305,7 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
       const r = racers.get(id)
       if (!r || r.crashT >= 0) return
       r.crashT = 0
-      r.crashDir = r.lane < 2 ? -1 : 1
-      if (r.lane === 0 || r.lane === 3) r.crashDir = r.lane === 0 ? -1 : 1
+      r.crashDir = r.lane < (lanes - 1) / 2 ? -1 : 1
       const x = laneX(r.lane) + r.crashDir * 1.4
       sparks.burst(new THREE.Vector3(x, 0.7, r.z + 1), 60, r.crashDir)
       smoke.puff(new THREE.Vector3(laneX(r.lane), 0.6, r.z))
@@ -301,6 +321,7 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
       for (const c of [0xf5b301, 0x3ddc84, 0xffffff]) sparks.burst(new THREE.Vector3(laneX(r.lane), 2.5, TRACK_LEN), 40, 0, c)
     },
     setLights(n) {
+      litLamps = n
       lamps.forEach((m, i) => {
         const green = n >= 4
         const on = green || i < n
@@ -315,11 +336,13 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
       return TRACK_LEN
     },
   }
+  buildTrack(4)
   api.setLights(0)
 
   // Preview cars on the grid while in the lobby
   api.showcase = (cars) => {
     clearRacers()
+    buildTrack(cars.length)
     cars.forEach((car, lane) => racers.set("show" + lane, buildCar({ id: "show" + lane, lane, car, name: CARS[car].name, you: false })))
     for (const r of racers.values()) r.showLabel = false
   }
@@ -419,7 +442,8 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
       camLook.lerp(tmp.set(0, 1.5, TRACK_LEN + 8), Math.min(1, dt * 2))
     } else {
       orbit += dt * 0.09
-      tmp.set(Math.sin(orbit) * 11, 3.6 + Math.sin(orbit * 0.7) * 0.8, -7 + Math.cos(orbit) * 11)
+      // swing in front of the grid, inside the walls and under the gantry
+      tmp.set(Math.sin(orbit) * Math.min(7, wallX - 1), 3 + Math.sin(orbit * 0.7) * 0.6, 10 + Math.cos(orbit) * 5)
       camPos.lerp(tmp, Math.min(1, dt * 2))
       camLook.lerp(tmp.set(0, 0.8, 0), Math.min(1, dt * 2))
       if (Math.abs(camera.fov - 52) > 0.1) {
@@ -447,15 +471,16 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
   return api
 }
 
-function drawRoad() {
+function drawRoad(lanes) {
+  const ROAD_W = LANE_W * lanes + 2
   const c = document.createElement("canvas")
-  c.width = 512
+  c.width = lanes > 5 ? 1024 : 512
   c.height = 1024
   const g = c.getContext("2d")
   g.fillStyle = "#34363b"
   g.fillRect(0, 0, c.width, c.height)
   const rnd = mulberry32(3)
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < c.width * 18; i++) {
     const v = 40 + rnd() * 40
     g.fillStyle = `rgba(${v},${v},${v + 4},${0.25 + rnd() * 0.3})`
     g.fillRect(rnd() * c.width, rnd() * c.height, 1 + rnd() * 2, 1 + rnd() * 2)
@@ -472,14 +497,14 @@ function drawRoad() {
     g.fillRect(c.width - edge + 10, y, edge - 10, 64)
   }
   g.fillStyle = "rgba(255,255,255,0.85)"
-  for (let l = 1; l < 4; l++) {
+  for (let l = 1; l < lanes; l++) {
     const x = edge + l * LANE_W * px
     for (let y = 0; y < c.height; y += 128) g.fillRect(x - 3, y, 6, 70)
   }
   // tyre marks
   g.strokeStyle = "rgba(10,10,10,0.18)"
   g.lineWidth = 5
-  for (let l = 0; l < 4; l++) {
+  for (let l = 0; l < lanes; l++) {
     const x = edge + (l + 0.5) * LANE_W * px
     for (const o of [-18, 18]) {
       g.beginPath()
@@ -527,8 +552,8 @@ function makeLabel(text, color, you) {
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false }))
-  sprite.scale.set(3, 0.75, 1)
-  sprite.position.set(0, 2.6, 0)
+  sprite.scale.set(2.4, 0.6, 1)
+  sprite.position.set(0, 2.2, 0)
   sprite.renderOrder = 10
   return sprite
 }

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
     <title>Type Race, a multiplayer typing drag race (Chetan Bhosale)</title>
-    <meta name="description" content="A free 3D typing game. Race up to 3 friends with a room code, or race bots and your own ghost. Every correct letter moves your car, every typo crashes it into the wall." />
+    <meta name="description" content="A free 3D typing game. Race up to 9 friends with a room code, or race bots and your own ghost. Every correct letter moves your car, every typo crashes it into the wall." />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#0a0a0a" />
     <link rel="canonical" href="https://chetanbhosale.com/games/car-race-type/" />
@@ -14,7 +14,7 @@
     <meta property="og:url" content="https://chetanbhosale.com/games/car-race-type/" />
     <meta property="og:site_name" content="Chetan Bhosale" />
     <meta property="og:title" content="Type Race: a multiplayer typing drag race" />
-    <meta property="og:description" content="Every correct letter moves your car. Every typo crashes it. Race up to 3 friends with a room code." />
+    <meta property="og:description" content="Every correct letter moves your car. Every typo crashes it. Race up to 9 friends with a room code." />
     <meta property="og:image" content="https://chetanbhosale.com/games/car-race-type/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -30,7 +30,7 @@
         "description": "A free 3D multiplayer typing drag race in the browser. Correct letters move your car, typos crash it.",
         "genre": ["Typing game", "Racing game"],
         "playMode": ["SinglePlayer", "MultiPlayer"],
-        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 4 },
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 10 },
         "gamePlatform": "Web browser",
         "applicationCategory": "Game",
         "operatingSystem": "Any",
@@ -66,13 +66,25 @@
 
         <label class="field">
           <span>Your name</span>
-          <input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Racer" />
+          <input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Required" required />
         </label>
 
         <div class="field">
           <span>Your car</span>
           <div class="cars" id="cars" role="radiogroup" aria-label="Pick a car"></div>
         </div>
+
+        <div class="settings">
+          <label class="field">
+            <span>Racers</span>
+            <select id="racers" aria-label="Number of racers"></select>
+          </label>
+          <div class="field">
+            <span>Words</span>
+            <div class="seg" id="words-pick" role="radiogroup" aria-label="Race length in words"></div>
+          </div>
+        </div>
+        <p class="note">Solo fills the other lanes with bots. A room holds this many players.</p>
 
         <div class="modes">
           <button class="btn primary" id="solo" type="button">Race bots</button>
@@ -91,7 +103,18 @@
       <section class="panel room" id="room" hidden>
         <p class="kicker">Room code</p>
         <button class="code" id="room-code" type="button" title="Copy invite link">-----</button>
-        <p class="sub" id="copy-hint">Click the code to copy an invite link. Up to 4 racers.</p>
+        <p class="sub" id="copy-hint">Click the code to copy an invite link.</p>
+        <div class="settings">
+          <label class="field">
+            <span>Racers</span>
+            <select id="room-racers" aria-label="Room size"></select>
+          </label>
+          <div class="field">
+            <span>Words</span>
+            <div class="seg" id="room-words" role="radiogroup" aria-label="Race length in words"></div>
+          </div>
+        </div>
+        <p class="note" id="room-count"></p>
         <ul class="roster" id="roster"></ul>
         <div class="field">
           <span>Your car</span>
@@ -124,10 +147,10 @@
       <section class="panel results" id="results" hidden>
         <p class="kicker" id="result-kicker">Results</p>
         <h2 id="result-title">Race over</h2>
-        <table class="board">
+        <div class="board-wrap"><table class="board">
           <thead><tr><th>#</th><th>Racer</th><th>WPM</th><th>Acc</th><th>Crashes</th><th>Time</th></tr></thead>
           <tbody id="board"></tbody>
-        </table>
+        </table></div>
         <p class="sub" id="result-note"></p>
         <div class="modes">
           <button class="btn primary" id="again" type="button">Race again</button>
