@@ -386,6 +386,7 @@ function showResults(rows, title, note) {
 
 // ---------- Solo ----------
 function startSolo() {
+  if (!scene) return
   const name = requireName()
   if (!name) return
   const n = prefs.racers
@@ -558,6 +559,7 @@ $("solo").onclick = () => {
   startSolo()
 }
 $("create").onclick = () => {
+  if (!scene) return
   audio.unlock()
   const name = requireName()
   if (!name) return
@@ -565,6 +567,7 @@ $("create").onclick = () => {
 }
 $("join-form").onsubmit = (e) => {
   e.preventDefault()
+  if (!scene) return
   audio.unlock()
   const code = $("code").value.trim().toUpperCase()
   if (code.length !== 5) {
