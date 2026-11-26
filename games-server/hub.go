@@ -18,7 +18,7 @@ import (
 const (
 	maxMessageBytes = 1024
 	maxRooms        = 200
-	maxPlayers      = 10
+	maxPlayers      = 20
 	defaultSize     = 4
 	defaultWords    = 50
 	countdownLead   = 3500 * time.Millisecond

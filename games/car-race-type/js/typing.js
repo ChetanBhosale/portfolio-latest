@@ -1,9 +1,15 @@
-// Monkeytype style text box: correct letters light up, a wrong key flags the letter and must be fixed.
+// Monkeytype style text box: correct letters light up, a wrong key blocks the letter until Backspace.
 export class Typer {
-  constructor({ root, wordsEl, inputEl, onCorrect, onWrong, onDone }) {
-    Object.assign(this, { root, wordsEl, inputEl, onCorrect, onWrong, onDone })
+  constructor({ root, wordsEl, inputEl, onCorrect, onWrong, onFixed, onDone }) {
+    Object.assign(this, { root, wordsEl, inputEl, onCorrect, onWrong, onFixed, onDone })
     this.enabled = false
-    this.stalledUntil = 0
+    this.blocked = false
+    inputEl.addEventListener("beforeinput", (e) => {
+      if (e.inputType.startsWith("delete")) {
+        e.preventDefault()
+        this.back()
+      }
+    })
     inputEl.addEventListener("input", () => {
       const v = inputEl.value
       inputEl.value = ""
@@ -11,6 +17,10 @@ export class Typer {
     })
     inputEl.addEventListener("keydown", (e) => {
       if (e.key === "Tab" || e.key === "Enter") e.preventDefault()
+      if (e.key === "Backspace") {
+        e.preventDefault()
+        this.back()
+      }
     })
     root.addEventListener("pointerdown", () => this.focus())
   }
@@ -20,7 +30,7 @@ export class Typer {
     this.i = 0
     this.errors = 0
     this.correct = 0
-    this.stalledUntil = 0
+    this.blocked = false
     this.inner = document.createElement("div")
     this.inner.className = "inner"
     this.chars = []
@@ -52,19 +62,27 @@ export class Typer {
     if (on) this.focus()
   }
 
-  stall(ms) {
-    this.stalledUntil = performance.now() + ms
+  shake() {
     this.root.classList.remove("stalled")
     void this.root.offsetWidth
     this.root.classList.add("stalled")
   }
 
-  get stalled() {
-    return performance.now() < this.stalledUntil
+  // Backspace clears the blocked letter. Desktop sends keydown, mobile keyboards only beforeinput.
+  back() {
+    if (!this.enabled || !this.blocked) return
+    this.blocked = false
+    this.chars[this.i]?.classList.remove("bad")
+    this.root.classList.remove("blocked")
+    this.onFixed?.(this.i)
   }
 
   key(ch) {
-    if (!this.enabled || this.i >= this.text.length || this.stalled) return
+    if (!this.enabled || this.i >= this.text.length) return
+    if (this.blocked) {
+      this.shake()
+      return
+    }
     const cur = this.chars[this.i]
     this.root.classList.add("typing")
     clearTimeout(this.typingTimer)
@@ -83,7 +101,10 @@ export class Typer {
       }
     } else {
       this.errors++
+      this.blocked = true
       cur.classList.add("bad")
+      this.root.classList.add("blocked")
+      this.shake()
       this.onWrong?.(this.i)
     }
   }

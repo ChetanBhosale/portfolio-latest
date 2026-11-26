@@ -115,7 +115,8 @@ a { color: inherit; }
 .ch.cur::before { content: ""; position: absolute; left: -1px; top: 0.18em; bottom: 0.18em; width: 2px; border-radius: 2px; background: var(--accent); animation: blink 1s steps(1) infinite; }
 .typer.typing .ch.cur::before { animation: none; }
 .ch.cur.bad { background: rgba(255, 77, 77, 0.18); border-radius: 3px; }
-.typer.stalled { animation: shake 0.35s; border-color: rgba(255, 77, 77, 0.6); }
+.typer.stalled { animation: shake 0.35s; }
+.typer.blocked { border-color: rgba(255, 77, 77, 0.6); }
 .hint { margin-top: 4px; font-size: 11px; color: var(--subtle); }
 .type-input { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; bottom: 0; pointer-events: none; }
 

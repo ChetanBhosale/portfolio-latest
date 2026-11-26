@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,7 +158,7 @@ func TestJoinErrors(t *testing.T) {
 }
 
 func TestSettingsClamp(t *testing.T) {
-	cases := []struct{ in, min, want int }{{0, 2, defaultSize}, {1, 2, 2}, {50, 2, maxPlayers}, {3, 5, 5}, {10, 2, 10}}
+	cases := []struct{ in, min, want int }{{0, 2, defaultSize}, {1, 2, 2}, {50, 2, maxPlayers}, {3, 5, 5}, {10, 2, 10}, {20, 2, 20}, {21, 2, 20}}
 	for _, c := range cases {
 		if got := clampSize(c.in, c.min); got != c.want {
 			t.Errorf("clampSize(%d, %d) = %d, want %d", c.in, c.min, got, c.want)
@@ -183,5 +184,25 @@ func TestProgressClamp(t *testing.T) {
 	r.progressLocked(p, 2, 0, false)
 	if p.progress < 2 || p.progress > charSlack {
 		t.Fatalf("progress must never go backwards: %d", p.progress)
+	}
+}
+
+func TestTwentyRacerRoom(t *testing.T) {
+	url := newTestServer(t)
+	host := dial(t, url)
+	host.send(map[string]any{"t": "create", "name": "h", "size": maxPlayers})
+	room := host.waitFor("room")
+	code := room["code"].(string)
+	for i := 1; i < maxPlayers; i++ {
+		p := dial(t, url)
+		p.send(map[string]any{"t": "join", "code": code, "name": fmt.Sprintf("p%d", i)})
+		if m := p.waitFor("room"); len(m["players"].([]any)) != i+1 {
+			t.Fatalf("player %d saw %d players", i, len(m["players"].([]any)))
+		}
+	}
+	extra := dial(t, url)
+	extra.send(map[string]any{"t": "join", "code": code, "name": "late"})
+	if m := extra.waitFor("error"); !strings.Contains(m["msg"].(string), "20 racers max") {
+		t.Fatalf("got %v", m)
 	}
 }

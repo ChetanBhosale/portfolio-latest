@@ -6,8 +6,9 @@ import { randomText } from "./words.js"
 
 const WORD_CHOICES = [25, 50, 100, 150, 200]
 const COUNTDOWN_MS = 3500
-const STALL_MS = 600
-const BOT_NAMES = ["Rookie bot", "Turbo bot", "Pro bot", "Drift bot", "Nitro bot", "Ace bot", "Rocket bot", "Blaze bot", "Viper bot"]
+// how long a bot takes to back out of a typo
+const BOT_RECOVER_MS = 450
+const BOT_NAMES = ["Rookie bot", "Turbo bot", "Pro bot", "Drift bot", "Nitro bot", "Ace bot", "Rocket bot", "Blaze bot", "Viper bot", "Comet bot", "Storm bot", "Flash bot", "Bolt bot", "Shadow bot", "Spark bot", "Jet bot", "Fury bot", "Racer bot", "Zoom bot"]
 // Same limit as the server: 30s plus about 25 WPM worth of time.
 const raceLimitMs = (words) => 30000 + words * 2400
 
@@ -166,10 +167,15 @@ const typer = new Typer({
     if (!race) return
     race.crashes++
     $("crashes").textContent = race.crashes
-    typer.stall(STALL_MS)
+    $("type-hint").textContent = "Press Backspace to fix it"
     scene.crash(race.youId)
     audio.crash()
-    race.crashedUntil = performance.now() + STALL_MS
+    race.dirty = true
+    if (race.mode === "multi") sendProgress(true)
+  },
+  onFixed: () => {
+    if (!race) return
+    $("type-hint").textContent = ""
     race.dirty = true
     if (race.mode === "multi") sendProgress(true)
   },
@@ -182,7 +188,7 @@ function sendProgress(force) {
   if (!force && (!race.dirty || now - race.lastSent < 100)) return
   race.lastSent = now
   race.dirty = false
-  net.send({ t: "progress", i: typer.i, errs: typer.errors, crashed: now < race.crashedUntil })
+  net.send({ t: "progress", i: typer.i, errs: typer.errors, crashed: typer.blocked })
 }
 
 // ---------- Race flow (shared by solo and multiplayer) ----------
@@ -195,7 +201,6 @@ function beginRace({ mode, text, startLocal, racers, youId, words }) {
     youId,
     racers: new Map(racers.map((r) => [r.id, { ...r, progress: 0, finished: false, timeMs: 0, crashes: 0, errs: 0 }])),
     crashes: 0,
-    crashedUntil: 0,
     lastSent: 0,
     dirty: false,
     started: false,
@@ -311,7 +316,7 @@ function stepBot(r, dt, elapsed) {
   const cps = ((r.wpm * 5) / 60) * (0.85 + 0.3 * (0.5 + 0.5 * Math.sin(elapsed / 900 + r.seed)))
   r.chars = (r.chars || 0) + cps * dt
   if (Math.random() < dt * r.crashRate) {
-    r.stall = STALL_MS / 1000
+    r.stall = BOT_RECOVER_MS / 1000
     r.crashes++
     r.errs++
     scene.crash(r.id)

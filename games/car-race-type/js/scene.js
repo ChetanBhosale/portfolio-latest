@@ -7,8 +7,8 @@ export const CARS = [
   { file: "sedan-sports", name: "Sport" },
   { file: "hatchback-sports", name: "Hatch" },
 ]
-export const LANE_COLORS = ["#f5b301", "#38bdf8", "#f472b6", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#f87171", "#facc15", "#60a5fa"]
-export const MAX_LANES = 10
+export const LANE_COLORS = ["#f5b301", "#38bdf8", "#f472b6", "#a3e635", "#fb923c", "#c084fc", "#2dd4bf", "#f87171", "#facc15", "#60a5fa", "#e879f9", "#4ade80", "#fda4af", "#fcd34d", "#67e8f9", "#a78bfa", "#fdba74", "#86efac", "#f9a8d4", "#93c5fd"]
+export const MAX_LANES = 20
 
 const ASSETS = new URL("../assets/", import.meta.url).href
 const LANE_W = 3
@@ -73,7 +73,7 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
 
   // Models
   const loader = new GLTFLoader()
-  const propNames = ["barrierWall", "grandStandCovered", "grandStand", "treeLarge", "treeSmall", "bannerTowerRed", "bannerTowerGreen", "overheadLights", "flagCheckers", "lightPostModern", "tent", "pitsGarage", "billboard"]
+  const propNames = ["barrierWall", "grandStandCovered", "grandStand", "treeLarge", "treeSmall", "bannerTowerRed", "bannerTowerGreen", "flagCheckers", "lightPostModern", "tent", "pitsGarage", "billboard"]
   const files = [...CARS.map((c) => c.file), ...DEBRIS, ...propNames]
   let loaded = 0
   const models = {}
@@ -186,9 +186,18 @@ export async function createScene(canvas, onLoadProgress = () => {}) {
     for (let z = 40; z < TRACK_LEN; z += 70) place("billboard", -1, z, { s: 7, rot: Math.PI / 2, gap: 12 })
 
     // Start gantry with our own light bar
-    const gantry = prop("overheadLights", -ROAD_W / 2 - 0.4, 7, 0, 1)
-    gantry.scale.set((ROAD_W + 0.8) / 1.26, 9, 4)
-    gantry.position.x = -ROAD_W / 2 - 0.4 + 0.13 * gantry.scale.x
+    // built from boxes so the posts stay thin however wide the road is
+    const gantryMat = new THREE.MeshStandardMaterial({ color: 0x3a3d45, roughness: 0.55, metalness: 0.3 })
+    for (const s of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 8.6, 0.5), gantryMat)
+      post.position.set(s * (wallX + 0.5), 4.3, 6.9)
+      post.castShadow = true
+      track.add(post)
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2 * wallX + 1.5, 0.7, 0.5), gantryMat)
+    beam.position.set(0, 8.4, 6.9)
+    beam.castShadow = true
+    track.add(beam)
     const lightBar = new THREE.Group()
     lightBar.position.set(0, 7.4, 6.5)
     const lampGeo = new THREE.CircleGeometry(0.42, 24)
