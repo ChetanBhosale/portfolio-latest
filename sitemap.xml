@@ -11,6 +11,21 @@
     </image:image>
   </url>
   <url>
+    <loc>https://chetanbhosale.com/games/</loc>
+    <lastmod>2026-11-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://chetanbhosale.com/games/car-race-type/</loc>
+    <lastmod>2026-11-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://chetanbhosale.com/games/car-race-type/og.jpg</image:loc>
+    </image:image>
+  </url>
+  <url>
     <loc>https://chetanbhosale.com/resume</loc>
     <lastmod>2026-11-19</lastmod>
     <changefreq>monthly</changefreq>

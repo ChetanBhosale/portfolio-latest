@@ -17,13 +17,21 @@ Plain HTML, CSS and JavaScript. No framework, no build step, no dependencies.
 When you change the page content, update `index.md`, `llms-full.txt` and `llms.txt` too,
 and bump `lastmod` in `sitemap.xml` and `dateModified` in the JSON-LD.
 
+## Games
+
+`games/` holds browser games. `games/car-race-type/` is Type Race (Three.js, 3D models by
+[Kenney](https://kenney.nl), CC0). `games-server/` is the Go WebSocket server for multiplayer
+rooms. It keeps rooms in memory only and is not uploaded with the site.
+
 ## Run locally
 
 ```bash
-python3 -m http.server 8000
+cd games-server && go run . -addr 127.0.0.1:8080 -static ..
 ```
 
-Open [http://localhost:8000](http://localhost:8000).
+Open [http://localhost:8080](http://localhost:8080) for the site and
+[http://localhost:8080/games/car-race-type/](http://localhost:8080/games/car-race-type/) for the game.
+Open it in two browser windows to test multiplayer.
 
 ## Deploy
 

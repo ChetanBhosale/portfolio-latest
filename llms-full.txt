@@ -57,6 +57,7 @@ Joined in sales and marketing, then moved to engineering once they found out I c
 
 ## Projects
 
+- [Type Race](https://chetanbhosale.com/games/car-race-type/) (play now): 3D multiplayer typing drag race. Correct letters move your car, typos crash it. Three.js and a small Go server.
 - [Nakama](https://trynakama.com) (private beta): clone your prod stack into safe sandboxes with real masked data, for AI agents, security testing, and API testing.
 - [keybro](https://github.com/ChetanBhosale/keybro) (macOS): menu bar app that puts Claude Code in any text field, with a local memory your sessions can share.
 - [geo.repair](https://geo.repair) (live): AI crawler audit that clones your repo, applies the fixes, checks the build, and opens the PR.
